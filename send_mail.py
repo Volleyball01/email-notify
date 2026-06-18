@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+send_mail.py - Lightweight SMTP email sender for HanaAgent / Codex / OpenCode.
+
+Usage:
+  py -3 send_mail.py --subject "Test" --body "Hello"
+  py -3 send_mail.py --subject "Report" --body "See attachment" --attach "D:/path/file.md"
+  py -3 send_mail.py --dry-run --subject "Test" --body "Hello"
+  py -3 send_mail.py --subject "Report" --body-file "./daily-brief.md"
+  py -3 send_mail.py --subject "Report" --body-file "./daily-brief.md" --markdown
+"""
+
+from __future__ import annotations
+
+import argparse
+import smtplib
+import ssl
+import sys
+from email.message import EmailMessage
+from pathlib import Path
+from typing import Dict, List
+
+
+def load_env(path: Path) -> Dict[str, str]:
+    env: Dict[str, str] = {}
+    if not path.exists():
+        raise FileNotFoundError(f"Config file not found: {path}")
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        env[key.strip()] = value.strip().strip('"').strip("'")
+    return env
+
+
+def as_bool(value: str | None, default: bool = False) -> bool:
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "y", "on"}
+
+
+def render_markdown_html(markdown_text: str) -> str:
+    local_deps = Path(__file__).resolve().parent / "python_deps"
+    if local_deps.exists():
+        sys.path.insert(0, str(local_deps))
+
+    try:
+        import markdown  # type: ignore[import-not-found]
+    except ImportError as exc:
+        raise RuntimeError("缺少 markdown 依赖，请运行：py -3 -m pip install markdown") from exc
+
+    body_html = markdown.markdown(
+        markdown_text,
+        extensions=["extra", "sane_lists", "nl2br"],
+        output_format="html5",
+    )
+    return f"""<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body {{
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      color: #222222;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.75;
+    }}
+    .email-container {{
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 32px 24px;
+    }}
+    a {{
+      color: #2563eb;
+      text-decoration: underline;
+    }}
+    p {{
+      margin: 0 0 16px;
+    }}
+    h1, h2, h3 {{
+      color: #111111;
+      line-height: 1.35;
+      margin-top: 0;
+      margin-bottom: 16px;
+      font-weight: 700;
+    }}
+    h4, h5, h6 {{
+      color: #111111;
+      line-height: 1.35;
+      margin: 0 0 12px;
+      font-weight: 700;
+    }}
+    h1 {{
+      font-size: 1.7em;
+    }}
+    h2 {{
+      font-size: 1.35em;
+      border-bottom: 1px solid #e5e7eb;
+      padding-bottom: 0.25em;
+    }}
+    h3 {{
+      font-size: 1.15em;
+    }}
+    ul, ol {{
+      padding-left: 1.5em;
+      margin: 0 0 16px;
+    }}
+    li {{
+      margin: 0.2em 0;
+    }}
+    blockquote {{
+      margin: 1em 0;
+      padding: 0.2em 1em;
+      color: #555555;
+      border-left: 4px solid #d1d5db;
+      background: #fafafa;
+    }}
+    hr {{
+      border: none;
+      border-top: 1px solid #dddddd;
+      margin: 24px 0;
+    }}
+    em {{
+      color: #555555;
+    }}
+    code {{
+      font-family: "JetBrains Mono", "Consolas", "Menlo", "Monaco", "Courier New", monospace;
+      font-size: 0.95em;
+      background: #f3f4f6;
+      padding: 0.12em 0.3em;
+      border-radius: 4px;
+    }}
+    pre {{
+      overflow-x: auto;
+      padding: 12px 14px;
+      background: #f6f8fa;
+      border-radius: 8px;
+    }}
+    pre code {{
+      background: transparent;
+      padding: 0;
+      border-radius: 0;
+    }}
+    table {{
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1em 0;
+    }}
+    th, td {{
+      border: 1px solid #e5e7eb;
+      padding: 6px 8px;
+      text-align: left;
+      vertical-align: top;
+    }}
+    th {{
+      background: #f9fafb;
+      font-weight: 600;
+    }}
+    img {{
+      max-width: 100%;
+      height: auto;
+    }}
+  </style>
+</head>
+<body>
+  <div class="email-container">
+{body_html}
+  </div>
+</body>
+</html>"""
+
+
+def build_message(
+    cfg: Dict[str, str],
+    subject: str,
+    body: str,
+    attachments: List[str],
+    html_body: str | None = None,
+    mail_from_override: str | None = None,
+    mail_to_override: str | None = None,
+) -> EmailMessage:
+    mail_from = mail_from_override or cfg.get("MAIL_FROM") or cfg.get("SMTP_USER")
+    mail_to = mail_to_override or cfg.get("MAIL_TO")
+    if not mail_from:
+        raise ValueError("MAIL_FROM or SMTP_USER is required in mail_config.env")
+    if not mail_to:
+        raise ValueError("MAIL_TO is required in mail_config.env")
+
+    msg = EmailMessage()
+    msg["From"] = mail_from
+    msg["To"] = mail_to
+    msg["Subject"] = subject
+    msg.set_content(body, subtype="plain", charset="utf-8")
+    if html_body is not None:
+        msg.add_alternative(html_body, subtype="html", charset="utf-8")
+
+    for item in attachments:
+        file_path = Path(item).expanduser()
+        if not file_path.exists():
+            raise FileNotFoundError(f"Attachment not found: {file_path}")
+        data = file_path.read_bytes()
+        msg.add_attachment(
+            data,
+            maintype="application",
+            subtype="octet-stream",
+            filename=file_path.name,
+        )
+    return msg
+
+
+def send_message(cfg: Dict[str, str], msg: EmailMessage) -> None:
+    host = cfg.get("SMTP_HOST")
+    port = int(cfg.get("SMTP_PORT", "587"))
+    user = cfg.get("SMTP_USER")
+    password = cfg.get("SMTP_PASS")
+    use_tls = as_bool(cfg.get("SMTP_USE_TLS"), True)
+    use_ssl = as_bool(cfg.get("SMTP_USE_SSL"), False)
+
+    if not host:
+        raise ValueError("SMTP_HOST is required in mail_config.env")
+    if not user:
+        raise ValueError("SMTP_USER is required in mail_config.env")
+    if not password:
+        raise ValueError("SMTP_PASS is required in mail_config.env")
+
+    if use_ssl:
+        context = ssl.create_default_context()
+        with smtplib.SMTP_SSL(host, port, context=context, timeout=30) as server:
+            server.login(user, password)
+            server.send_message(msg)
+    else:
+        with smtplib.SMTP(host, port, timeout=30) as server:
+            server.ehlo()
+            if use_tls:
+                context = ssl.create_default_context()
+                server.starttls(context=context)
+                server.ehlo()
+            server.login(user, password)
+            server.send_message(msg)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Send an email via SMTP.")
+    parser.add_argument("--config", default="mail_config.env", help="Path to config env file.")
+    parser.add_argument("--subject", required=True, help="Email subject.")
+    parser.add_argument("--body", help="Email body text.")
+    parser.add_argument("--body-file", help="Path to file containing email body.")
+    parser.add_argument("--markdown", action="store_true", help="Render --body-file Markdown as HTML email.")
+    parser.add_argument("--attach", action="append", default=[], help="Attachment path. Can be used multiple times.")
+    parser.add_argument("--mail-from", help="Override MAIL_FROM in config.")
+    parser.add_argument("--to", help="Override MAIL_TO in config.")
+    parser.add_argument("--dry-run", action="store_true", help="Validate config and print summary without sending.")
+    args = parser.parse_args()
+
+    script_dir = Path(__file__).resolve().parent
+    config_path = Path(args.config)
+    if not config_path.is_absolute():
+        config_path = script_dir / config_path
+
+    cfg = load_env(config_path)
+
+    if args.body_file:
+        body = Path(args.body_file).read_text(encoding="utf-8")
+    elif args.body:
+        if args.markdown:
+            parser.error("--markdown requires --body-file.")
+        body = args.body
+    else:
+        parser.error("Either --body or --body-file is required.")
+
+    html_body = render_markdown_html(body) if args.markdown else None
+    msg = build_message(cfg, args.subject, body, args.attach, html_body=html_body, mail_from_override=args.mail_from, mail_to_override=args.to)
+
+    if args.dry_run:
+        print("[DRY RUN] Config loaded successfully.")
+        print("SMTP configuration is present.")
+        print("MAIL_FROM is configured.")
+        print("MAIL_TO is configured.")
+        print(f"SUBJECT={msg['Subject']}")
+        print(f"MARKDOWN_HTML={'yes' if args.markdown else 'no'}")
+        print(f"ATTACHMENTS={len(args.attach)}")
+        return 0
+
+    send_message(cfg, msg)
+    print("Email sent successfully.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        raise SystemExit(1)
