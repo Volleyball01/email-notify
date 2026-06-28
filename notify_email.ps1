@@ -7,5 +7,5 @@ param(
 $scriptDir = Split-Path $MyInvocation.MyCommand.Path -Parent
 $pythonScript = Join-Path $scriptDir "send_mail.py"
 
-& py -3 $pythonScript $PassThruArgs
+& python $pythonScript $PassThruArgs
 exit $LASTEXITCODE
