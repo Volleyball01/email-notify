@@ -17,8 +17,9 @@ cover:
 
 ```text
 <工具目录>\
-├─ notify_email.bat          ← 统一入口（推荐）
+├─ notify_email.ps1          ← 统一入口（推荐）
 ├─ send_mail.py              ← Python 发送脚本
+├─ notify_email.bat          ← 兼容遗留入口（不推荐，仅旧脚本/旧习惯保留）
 ├─ mail_config.env           ← 真实运行配置（敏感文件，已被 .gitignore 排除）
 ├─ mail_config.env.notes     ← 本地配置备忘/预设（敏感文件，已被 .gitignore 排除）
 ├─ mail_config.env.example   ← 配置模板（占位符）
@@ -29,26 +30,32 @@ cover:
 
 ## 使用方法
 
+### 入口选择
+
+- **推荐**：`notify_email.ps1`（PowerShell 原生包装，参数保留可靠；日报发送链路使用同一入口）
+- **备用**：直接调用 `send_mail.py`
+- **兼容遗留**：`notify_email.bat` 仅保留给旧脚本/旧习惯，不再推荐
+
 ### 普通纯文本邮件
 
-```bat
-notify_email.bat --subject "标题" --body "正文"
+```powershell
+notify_email.ps1 --subject "标题" --body "正文"
 ```
 
 ### 从文件发送纯文本
 
 不加 `--markdown` 时，`--body-file` 读取的内容会按纯文本发送。
 
-```bat
-notify_email.bat --subject "标题" --body-file "<path-to-message.txt>"
+```powershell
+notify_email.ps1 --subject "标题" --body-file "<path-to-message.txt>"
 ```
 
 ### Markdown 邮件发送
 
 当正文是 Markdown 文件，并希望在 QQ 邮箱、Gmail 等客户端里显示为 HTML 时，使用 `--markdown`：
 
-```bat
-notify_email.bat --subject "标题" --body-file "message.md" --markdown
+```powershell
+notify_email.ps1 --subject "标题" --body-file "message.md" --markdown
 ```
 
 此模式会发送 `multipart/alternative` 邮件：
@@ -62,9 +69,9 @@ notify_email.bat --subject "标题" --body-file "message.md" --markdown
 
 用于验证配置和参数，不发送真实邮件。
 
-```bat
-notify_email.bat --dry-run --subject "测试" --body "测试"
-notify_email.bat --dry-run --subject "Markdown 测试" --body-file "message.md" --markdown
+```powershell
+notify_email.ps1 --dry-run --subject "测试" --body "测试"
+notify_email.ps1 --dry-run --subject "Markdown 测试" --body-file "message.md" --markdown
 ```
 
 `dry-run` 不应输出 SMTP 地址、邮箱、密码、私人路径、私人域名等敏感配置值。
@@ -73,34 +80,34 @@ notify_email.bat --dry-run --subject "Markdown 测试" --body-file "message.md" 
 
 默认情况下，工具使用 `mail_config.env` 里的 `MAIL_FROM` 和 `MAIL_TO`。如需临时覆盖发件人或收件人，可以使用 `--mail-from` 和 `--to`：
 
-```bat
-notify_email.bat --subject "标题" --body "正文" --mail-from "sender@example.com" --to "recipient@example.com"
+```powershell
+notify_email.ps1 --subject "标题" --body "正文" --mail-from "sender@example.com" --to "recipient@example.com"
 ```
 
 不传这两个参数时，仍使用配置文件里的默认值。多个收件人同样使用英文逗号分隔：
 
-```bat
-notify_email.bat --subject "标题" --body "正文" --to "recipient-1@example.com,recipient-2@example.com"
+```powershell
+notify_email.ps1 --subject "标题" --body "正文" --to "recipient-1@example.com,recipient-2@example.com"
 ```
 
 命令行参数可能留在终端历史或日志里；真实邮箱地址也属于隐私信息，公开示例必须使用占位符。
 
 ### 附件发送
 
-```bat
-notify_email.bat --subject "附件测试" --body "请查收附件。" --attach "<path-to-file.pdf>"
+```powershell
+notify_email.ps1 --subject "附件测试" --body "请查收附件。" --attach "<path-to-file.pdf>"
 ```
 
 可重复使用 `--attach` 添加多个附件：
 
-```bat
-notify_email.bat --subject "资料汇总" --body "请查收附件。" --attach "<path-to-file-1.pdf>" --attach "<path-to-file-2.md>"
+```powershell
+notify_email.ps1 --subject "资料汇总" --body "请查收附件。" --attach "<path-to-file-1.pdf>" --attach "<path-to-file-2.md>"
 ```
 
 ### 直接调用 Python 脚本
 
-```bat
-py -3 <工具目录>\send_mail.py --subject "标题" --body "正文"
+```powershell
+python <工具目录>\send_mail.py --subject "标题" --body "正文"
 ```
 
 ## 参数说明
@@ -124,7 +131,7 @@ py -3 <工具目录>\send_mail.py --subject "标题" --body "正文"
 
 1. 生成 `message.md`
 2. 确认文件为 UTF-8 without BOM
-3. 使用 `notify_email.bat --subject "标题" --body-file "message.md" --markdown`
+3. 使用 `notify_email.ps1 --subject "标题" --body-file "message.md" --markdown`
 4. 必要时先运行同参数的 `--dry-run`
 
 ## 初始配置

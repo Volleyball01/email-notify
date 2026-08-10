@@ -4,11 +4,11 @@
 send_mail.py - Lightweight SMTP email sender for HanaAgent / Codex / OpenCode.
 
 Usage:
-  py -3 send_mail.py --subject "Test" --body "Hello"
-  py -3 send_mail.py --subject "Report" --body "See attachment" --attach "D:/path/file.md"
-  py -3 send_mail.py --dry-run --subject "Test" --body "Hello"
-  py -3 send_mail.py --subject "Report" --body-file "./daily-brief.md"
-  py -3 send_mail.py --subject "Report" --body-file "./daily-brief.md" --markdown
+  python send_mail.py --subject "Test" --body "Hello"
+  python send_mail.py --subject "Report" --body "See attachment" --attach "D:/path/file.md"
+  python send_mail.py --dry-run --subject "Test" --body "Hello"
+  python send_mail.py --subject "Report" --body-file "./daily-brief.md"
+  python send_mail.py --subject "Report" --body-file "./daily-brief.md" --markdown
 """
 
 from __future__ import annotations

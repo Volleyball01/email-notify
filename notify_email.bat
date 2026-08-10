@@ -6,7 +6,7 @@ REM Forward all CLI flags, including --markdown, to send_mail.py.
 
 where py >nul 2>nul
 if not errorlevel 1 (
-    py -3 "%SCRIPT_DIR%send_mail.py" %*
+    py "%SCRIPT_DIR%send_mail.py" %*
     goto after_python
 )
 
