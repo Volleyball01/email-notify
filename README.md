@@ -81,6 +81,11 @@ python send_mail.py --subject x --body-file "brief.md" --markdown --theme daily-
 
 版式渲染出错时自动退回通用版式，不阻断发送。回归测试：`python -m unittest discover -s test -p "test_*.py"`。
 
+外观参数（Daily-Brief 由 skill 设置面板控制，经 `send-if-ready.ps1` 传入）：
+
+- `--palette amber|teal|indigo`：配色，默认琥珀。
+- 封面：默认在发送时获取当天的必应每日壁纸（`daily_brief_cover.py`），作为内嵌图片随邮件发出；`--cover-file <图片>` 改用本地 .jpg/.png；`--no-cover` 不加封面。图片取不到时照常发送，只是没有封面；dry-run 不联网。
+
 ### Dry Run
 
 用于验证配置和参数，不发送真实邮件。
@@ -136,6 +141,9 @@ python <工具目录>\send_mail.py --subject "标题" --body "正文"
 | `--markdown` | 将 `--body-file` 读取的 Markdown 渲染为 HTML 邮件 |
 | `--theme` | HTML 版式：`default`（默认）或 `daily-brief` |
 | `--html-out` | 只把渲染后的 HTML 写到指定路径后退出，不读取配置、不发送 |
+| `--palette` | daily-brief 配色：`amber`（默认）、`teal`、`indigo` |
+| `--cover-file` | daily-brief 封面改用本地图片（.jpg/.png） |
+| `--no-cover` | daily-brief 不加封面 |
 | `--attach` | 附件路径，可多次使用 |
 | `--mail-from` | 临时覆盖 `MAIL_FROM`；不传则使用配置默认值 |
 | `--to` | 临时覆盖 `MAIL_TO`；不传则使用配置默认值 |
