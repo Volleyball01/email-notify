@@ -9,6 +9,8 @@ Usage:
   python send_mail.py --dry-run --subject "Test" --body "Hello"
   python send_mail.py --subject "Report" --body-file "./daily-brief.md"
   python send_mail.py --subject "Report" --body-file "./daily-brief.md" --markdown
+  python send_mail.py --subject "Brief" --body-file "./daily-brief.md" --markdown --theme daily-brief
+  python send_mail.py --subject "Brief" --body-file "./daily-brief.md" --markdown --theme daily-brief --html-out preview.html
 """
 
 from __future__ import annotations
@@ -43,9 +45,12 @@ def as_bool(value: str | None, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "y", "on"}
 
 
-def render_markdown_html(markdown_text: str) -> str:
+THEMES = ("default", "daily-brief")
+
+
+def markdown_to_html(markdown_text: str) -> str:
     local_deps = Path(__file__).resolve().parent / "python_deps"
-    if local_deps.exists():
+    if local_deps.exists() and str(local_deps) not in sys.path:
         sys.path.insert(0, str(local_deps))
 
     try:
@@ -53,11 +58,26 @@ def render_markdown_html(markdown_text: str) -> str:
     except ImportError as exc:
         raise RuntimeError("缺少 markdown 依赖，请运行：py -3 -m pip install markdown") from exc
 
-    body_html = markdown.markdown(
+    return markdown.markdown(
         markdown_text,
         extensions=["extra", "sane_lists", "nl2br"],
         output_format="html5",
     )
+
+
+def render_markdown_html(markdown_text: str, theme: str = "default") -> str:
+    if theme == "daily-brief":
+        try:
+            script_dir = str(Path(__file__).resolve().parent)
+            if script_dir not in sys.path:
+                sys.path.insert(0, script_dir)
+            from daily_brief_theme import render_daily_brief
+
+            return render_daily_brief(markdown_text, markdown_to_html)
+        except Exception as exc:  # never block a send on layout problems
+            print(f"[WARN] daily-brief theme failed, using default layout: {exc}", file=sys.stderr)
+
+    body_html = markdown_to_html(markdown_text)
     return f"""<!doctype html>
 <html>
 <head>
@@ -253,11 +273,23 @@ def main() -> int:
     parser.add_argument("--body", help="Email body text.")
     parser.add_argument("--body-file", help="Path to file containing email body.")
     parser.add_argument("--markdown", action="store_true", help="Render --body-file Markdown as HTML email.")
+    parser.add_argument("--theme", choices=THEMES, default="default", help="HTML layout for --markdown (default: default).")
+    parser.add_argument("--html-out", help="Write the rendered HTML to this path and exit; no config is read and nothing is sent.")
     parser.add_argument("--attach", action="append", default=[], help="Attachment path. Can be used multiple times.")
     parser.add_argument("--mail-from", help="Override MAIL_FROM in config.")
     parser.add_argument("--to", help="Override MAIL_TO in config.")
     parser.add_argument("--dry-run", action="store_true", help="Validate config and print summary without sending.")
     args = parser.parse_args()
+
+    if args.html_out:
+        if not (args.markdown and args.body_file):
+            parser.error("--html-out requires --markdown and --body-file.")
+        html_text = render_markdown_html(Path(args.body_file).read_text(encoding="utf-8"), args.theme)
+        out_path = Path(args.html_out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(html_text, encoding="utf-8")
+        print(f"HTML preview written: {out_path} ({len(html_text.encode('utf-8'))} bytes)")
+        return 0
 
     script_dir = Path(__file__).resolve().parent
     config_path = Path(args.config)
@@ -275,7 +307,7 @@ def main() -> int:
     else:
         parser.error("Either --body or --body-file is required.")
 
-    html_body = render_markdown_html(body) if args.markdown else None
+    html_body = render_markdown_html(body, args.theme) if args.markdown else None
     msg = build_message(cfg, args.subject, body, args.attach, html_body=html_body, mail_from_override=args.mail_from, mail_to_override=args.to)
 
     if args.dry_run:
@@ -285,6 +317,7 @@ def main() -> int:
         print("MAIL_TO is configured.")
         print(f"SUBJECT={msg['Subject']}")
         print(f"MARKDOWN_HTML={'yes' if args.markdown else 'no'}")
+        print(f"THEME={args.theme}")
         print(f"ATTACHMENTS={len(args.attach)}")
         return 0
 

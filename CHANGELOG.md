@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-10-29
+
+### Added
+
+- 新增 `--theme daily-brief`：Daily-Brief 早间简报专属的杂志式 HTML 版式（`daily_brief_theme.py`），单栏表格、内联样式、手机与深色模式适配。
+- 新增 `--html-out`：只渲染本地 HTML 预览，不读取配置、不发送。
+- 新增渲染回归测试 `test/test_daily_brief_theme.py` 与 `test/daily-brief-fixtures/`。
+
+### Unchanged
+
+- 不传 `--theme` 时的通用版式、纯文本邮件、`text/plain` + `text/html` 双版本结构保持不变。
+
 ## 2026-06-01
 
 ### Added

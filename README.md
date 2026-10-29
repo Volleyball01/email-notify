@@ -65,6 +65,22 @@ notify_email.ps1 --subject "标题" --body-file "message.md" --markdown
 
 `--markdown` 只在配合 `--body-file` 时生效；不加 `--markdown` 时保持原来的纯文本行为。
 
+### Daily-Brief 晨报版式
+
+Daily-Brief 早间简报使用专属的杂志式版式（`daily_brief_theme.py`）：报头日期、天气卡片、编号要闻、「今日值得读」专题卡片和寄语收尾，单栏表格布局加内联样式，支持手机宽度和深色模式，不使用图片、网页字体或脚本。其他调用方不传 `--theme` 时仍是原来的通用版式。
+
+```powershell
+notify_email.ps1 --subject "标题" --body-file "brief.md" --markdown --theme daily-brief
+```
+
+本地预览（不读取配置、不发送）：
+
+```powershell
+python send_mail.py --subject x --body-file "brief.md" --markdown --theme daily-brief --html-out "preview.html"
+```
+
+版式渲染出错时自动退回通用版式，不阻断发送。回归测试：`python -m unittest discover -s test -p "test_*.py"`。
+
 ### Dry Run
 
 用于验证配置和参数，不发送真实邮件。
@@ -118,6 +134,8 @@ python <工具目录>\send_mail.py --subject "标题" --body "正文"
 | `--body` | 邮件正文（与 `--body-file` 二选一） |
 | `--body-file` | 从文件读取正文（与 `--body` 二选一） |
 | `--markdown` | 将 `--body-file` 读取的 Markdown 渲染为 HTML 邮件 |
+| `--theme` | HTML 版式：`default`（默认）或 `daily-brief` |
+| `--html-out` | 只把渲染后的 HTML 写到指定路径后退出，不读取配置、不发送 |
 | `--attach` | 附件路径，可多次使用 |
 | `--mail-from` | 临时覆盖 `MAIL_FROM`；不传则使用配置默认值 |
 | `--to` | 临时覆盖 `MAIL_TO`；不传则使用配置默认值 |
