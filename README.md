@@ -19,7 +19,6 @@ cover:
 <工具目录>\
 ├─ notify_email.ps1          ← 统一入口（推荐）
 ├─ send_mail.py              ← Python 发送脚本
-├─ notify_email.bat          ← 兼容遗留入口（不推荐，仅旧脚本/旧习惯保留）
 ├─ mail_config.env           ← 真实运行配置（敏感文件，已被 .gitignore 排除）
 ├─ mail_config.env.notes     ← 本地配置备忘/预设（敏感文件，已被 .gitignore 排除）
 ├─ mail_config.env.example   ← 配置模板（占位符）
@@ -34,7 +33,6 @@ cover:
 
 - **推荐**：`notify_email.ps1`（PowerShell 原生包装，参数保留可靠；日报发送链路使用同一入口）
 - **备用**：直接调用 `send_mail.py`
-- **兼容遗留**：`notify_email.bat` 仅保留给旧脚本/旧习惯，不再推荐
 
 ### 普通纯文本邮件
 
