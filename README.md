@@ -15,8 +15,10 @@ cover:
 
 ## 工具位置
 
+email-notify 现位于 `<仓库目录>`（私有仓库 `Volleyball01/email-notify`）。旧路径 `<工具目录>` 是指向它的目录联接（Junction），仍可使用，现有调用不用改。删除旧路径时只删联接本身（`Remove-Item` 不加 `-Recurse`），不要递归删除，否则会删掉真实文件。
+
 ```text
-<工具目录>\
+<仓库目录>\
 ├─ notify_email.ps1          ← 统一入口（推荐）
 ├─ send_mail.py              ← Python 发送脚本
 ├─ mail_config.env           ← 真实运行配置（敏感文件，已被 .gitignore 排除）
@@ -126,7 +128,7 @@ notify_email.ps1 --subject "资料汇总" --body "请查收附件。" --attach "
 ### 直接调用 Python 脚本
 
 ```powershell
-python <工具目录>\send_mail.py --subject "标题" --body "正文"
+python <仓库目录>\send_mail.py --subject "标题" --body "正文"
 ```
 
 ## 参数说明
