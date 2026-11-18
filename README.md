@@ -95,8 +95,9 @@ notify_email.ps1 --subject "标题" --body-file "brief.md" --html-file "email.ht
 ```
 
 - `--inline-image <cid>=<路径>` 把图片作为内嵌图片（`multipart/related`）随 HTML 发出，HTML 里用 `cid:<cid>` 引用；可以重复使用。按第一个 `=` 拆分，所以路径里可以有 `=`。
-- 只附上 HTML 里确实引用了的图片（按完整的 cid 匹配，`cid:cover2` 不算引用 `cover`）；没被引用的会给 WARN 并跳过。
-- 被引用的图片在连接 SMTP 之前检查：文件不存在或不是 .jpg/.jpeg/.png/.gif/.webp 时报错退出（退出码 1），不会发出一封缺图的邮件。
+- 只附上 HTML 里确实引用了的图片：只认属性值或 CSS `url()` 里完整的 `cid:<cid>`（`cid:cover2`、`cid:cover+large` 不算引用 `cover`，正文文字里出现 `cid:cover` 也不算）；没被引用的给 WARN 并跳过。同一个 cid 传两次时报错。
+- 被引用的图片在连接 SMTP 之前检查：文件不存在，或扩展名不是 .jpg/.jpeg/.png/.gif/.webp 时报错退出（退出码 1），不会发出一封缺图的邮件。格式只看扩展名，不检查文件内容。
+- `--html-file ""`（空路径）是参数错误，不会退回成普通纯文本邮件。
 - `--html-file` 不能和 `--markdown`、`--html-out` 一起用；`--inline-image` 必须配合 `--html-file`。这些都是参数错误（退出码 2）。
 - dry-run 只报告 HTML 的大小、内嵌图片的数量和大小，不显示内容。
 

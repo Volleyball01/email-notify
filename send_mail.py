@@ -238,22 +238,28 @@ def parse_inline_image(spec: str) -> tuple:
 
 
 def html_references_cid(html_body: str, cid: str) -> bool:
-    """True when the HTML uses exactly cid:<cid> (not a longer id that starts with it)."""
-    return re.search(rf"cid:{re.escape(cid)}(?![\w.@-])", html_body) is not None
+    """True when an attribute value or CSS url() is exactly cid:<cid>
+    (src="cid:x", url(cid:x)); a longer id that starts with it does not count."""
+    pattern = rf"""(?:=\s*["']?|url\(\s*["']?)cid:{re.escape(cid)}(?=["')\s>]|$)"""
+    return re.search(pattern, html_body) is not None
 
 
 def load_inline_images(html_body: str, specs: List[str]) -> List[tuple]:
     """(cid, data, subtype) for every --inline-image the HTML references; files
     are checked here, before any SMTP connection."""
     images = []
+    seen = set()
     for spec in specs:
         cid, path = parse_inline_image(spec)
+        if cid in seen:
+            raise ValueError(f"--inline-image {cid} is given more than once")
+        seen.add(cid)
         if not html_references_cid(html_body, cid):
             print(f"[WARN] inline image {cid} is not referenced by the HTML; not attached.", file=sys.stderr)
             continue
         if not path.is_file():
             raise FileNotFoundError(f"Inline image not found: {path}")
-        subtype = IMAGE_SUBTYPES.get(path.suffix.lower())
+        subtype = IMAGE_SUBTYPES.get(path.suffix.lower())  # judged by the file extension only
         if subtype is None:
             raise ValueError(f"Inline image must be .jpg/.jpeg/.png/.gif/.webp: {path}")
         images.append((cid, path.read_bytes(), subtype))
@@ -355,6 +361,8 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="Validate config and print summary without sending.")
     args = parser.parse_args()
 
+    if args.html_file is not None and not args.html_file.strip():
+        parser.error("--html-file needs a path.")
     if args.html_file and args.markdown:
         parser.error("--html-file cannot be combined with --markdown.")
     if args.inline_image and not args.html_file:

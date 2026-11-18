@@ -14,6 +14,14 @@
 - dry-run 用 `--html-file` 时报告 HTML 大小和内嵌图片的数量、大小。
 - 测试 `test/test_send_mail.py`：参数拆分、cid 精确匹配、MIME 结构、参数冲突、缺图时不发送。
 
+### Fixed（交叉审查后）
+
+- cid 引用只认属性值或 CSS `url()` 里完整的 `cid:<cid>`：`cid:cover+large` 和正文文字里的 `cid:cover` 不再算引用 `cover`。
+- 同一个 cid 传两次、`--html-file` 传空路径都报参数错误。README 写明图片格式只按扩展名检查。
+- 测试样例 `2026-09-17-two-regions.md`、`2026-10-29-single-region.md` 原来是两份正式简报，改为虚构的新闻、推荐和寄语，结构不变。
+- `.gitignore` 改为 `mail_config.env*`（模板除外），覆盖 `mail_config.env~` 等备份名。
+- `setup_tests` 两个批处理改为调用上一级目录的 `send_mail.py`（原来在 `setup_tests` 里找，找不到）。
+
 内置的 `--theme daily-brief`、`--palette`、`--cover-file`、`--no-cover` 暂时保留，等 daily-brief-skill 改为自己渲染、并有一次真实发送确认后再删除。
 
 ## 2026-11-18（本周时令、本周末活动、本周日本流行、本周搜索热点）

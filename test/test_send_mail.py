@@ -42,7 +42,11 @@ class InlineImageOptionTest(unittest.TestCase):
         self.assertTrue(send_mail.html_references_cid('<img src="cid:cover">', "cover"))
         self.assertFalse(send_mail.html_references_cid('<img src="cid:cover2">', "cover"))
         self.assertFalse(send_mail.html_references_cid('<img src="cid:cover.big">', "cover"))
-        self.assertTrue(send_mail.html_references_cid("url(cid:a.b)", "a.b"))
+        self.assertFalse(send_mail.html_references_cid('<img src="cid:cover+large">', "cover"))
+        self.assertFalse(send_mail.html_references_cid("<p>正文里提到 cid:cover 这几个字</p>", "cover"), "text is no reference")
+        self.assertTrue(send_mail.html_references_cid("<img src=cid:cover>", "cover"))
+        self.assertTrue(send_mail.html_references_cid("background:url(cid:a.b)", "a.b"))
+        self.assertTrue(send_mail.html_references_cid("background:url('cid:a.b')", "a.b"))
 
     def test_only_referenced_pictures_are_loaded(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -52,6 +56,13 @@ class InlineImageOptionTest(unittest.TestCase):
             self.assertEqual(images, [("cover", JPEG, "jpeg")])
             # an unreferenced picture is not even opened
             self.assertEqual(send_mail.load_inline_images(HTML, [f"other={Path(tmp) / 'missing.jpg'}"]), [])
+
+    def test_same_cid_twice_is_an_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            jpg = Path(tmp) / "c.jpg"
+            jpg.write_bytes(JPEG)
+            with self.assertRaises(ValueError):
+                send_mail.load_inline_images(HTML, [f"cover={jpg}", f"cover={jpg}"])
 
     def test_referenced_picture_is_checked(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -118,6 +129,9 @@ class HtmlFileCliTest(unittest.TestCase):
         r = run_cli("--subject", "s", "--body-file", str(self.body), "--inline-image", f"cover={self.jpg}")
         self.assertEqual(r.returncode, 2)
         self.assertIn("--inline-image requires --html-file", r.stderr)
+        r = run_cli("--config", str(self.cfg), "--subject", "s", "--body-file", str(self.body), "--html-file", "", "--dry-run")
+        self.assertEqual(r.returncode, 2, "an empty --html-file must not fall back to a plain mail")
+        self.assertIn("--html-file needs a path", r.stderr)
 
 
 if __name__ == "__main__":
