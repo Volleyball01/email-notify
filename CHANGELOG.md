@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-11-18（独立仓库；发送现成的 HTML）
+
+### Changed
+
+- 从 HanaAgent 工作区 `Tools/email-notify` 拆成独立私有仓库 `<仓库目录>`，旧路径改为指向它的目录联接，现有调用不用改。
+- 删除早期测试用的真实简报样本（`test/测试用md`、`test/Html转换`），现有测试不再引用它们。
+
+### Added
+
+- `--html-file <路径>`：直接发送调用方渲染好的 HTML，不做 Markdown 转换；`--body`/`--body-file` 仍是纯文本版本。不能和 `--markdown`、`--html-out` 同用。
+- `--inline-image <cid>=<路径>`（可重复）：HTML 里 `cid:<cid>` 引用的内嵌图片。只附上真正被引用的图片，发送前检查文件存在和格式。
+- dry-run 用 `--html-file` 时报告 HTML 大小和内嵌图片的数量、大小。
+- 测试 `test/test_send_mail.py`：参数拆分、cid 精确匹配、MIME 结构、参数冲突、缺图时不发送。
+
+内置的 `--theme daily-brief`、`--palette`、`--cover-file`、`--no-cover` 暂时保留，等 daily-brief-skill 改为自己渲染、并有一次真实发送确认后再删除。
+
 ## 2026-11-18（本周时令、本周末活动、本周日本流行、本周搜索热点）
 
 配合 daily-brief-skill 旧 PR 70。

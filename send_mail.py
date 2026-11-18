@@ -11,11 +11,13 @@ Usage:
   python send_mail.py --subject "Report" --body-file "./daily-brief.md" --markdown
   python send_mail.py --subject "Brief" --body-file "./daily-brief.md" --markdown --theme daily-brief
   python send_mail.py --subject "Brief" --body-file "./daily-brief.md" --markdown --theme daily-brief --html-out preview.html
+  python send_mail.py --subject "Brief" --body-file "./brief.md" --html-file "./email.html" --inline-image "cover=./cover.jpg"
 """
 
 from __future__ import annotations
 
 import argparse
+import re
 import smtplib
 import ssl
 import sys
@@ -223,6 +225,41 @@ def render_markdown_html(
 </html>"""
 
 
+IMAGE_SUBTYPES = {".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png", ".gif": "gif", ".webp": "webp"}
+
+
+def parse_inline_image(spec: str) -> tuple:
+    """'<cid>=<path>' (split at the first '=') -> (cid, Path). Raises ValueError."""
+    cid, sep, path = spec.partition("=")
+    cid, path = cid.strip(), path.strip()
+    if not sep or not cid or not path:
+        raise ValueError(f"--inline-image expects <cid>=<path>: {spec}")
+    return cid, Path(path).expanduser()
+
+
+def html_references_cid(html_body: str, cid: str) -> bool:
+    """True when the HTML uses exactly cid:<cid> (not a longer id that starts with it)."""
+    return re.search(rf"cid:{re.escape(cid)}(?![\w.@-])", html_body) is not None
+
+
+def load_inline_images(html_body: str, specs: List[str]) -> List[tuple]:
+    """(cid, data, subtype) for every --inline-image the HTML references; files
+    are checked here, before any SMTP connection."""
+    images = []
+    for spec in specs:
+        cid, path = parse_inline_image(spec)
+        if not html_references_cid(html_body, cid):
+            print(f"[WARN] inline image {cid} is not referenced by the HTML; not attached.", file=sys.stderr)
+            continue
+        if not path.is_file():
+            raise FileNotFoundError(f"Inline image not found: {path}")
+        subtype = IMAGE_SUBTYPES.get(path.suffix.lower())
+        if subtype is None:
+            raise ValueError(f"Inline image must be .jpg/.jpeg/.png/.gif/.webp: {path}")
+        images.append((cid, path.read_bytes(), subtype))
+    return images
+
+
 def build_message(
     cfg: Dict[str, str],
     subject: str,
@@ -304,6 +341,9 @@ def main() -> int:
     parser.add_argument("--body", help="Email body text.")
     parser.add_argument("--body-file", help="Path to file containing email body.")
     parser.add_argument("--markdown", action="store_true", help="Render --body-file Markdown as HTML email.")
+    parser.add_argument("--html-file", help="Use this ready-made HTML file as the HTML part; --body/--body-file stays the plain-text part. Not with --markdown.")
+    parser.add_argument("--inline-image", action="append", default=[], metavar="CID=PATH",
+                        help="Embed a picture the HTML references as cid:<CID>. Needs --html-file. Can be used multiple times.")
     parser.add_argument("--theme", choices=THEMES, default="default", help="HTML layout for --markdown (default: default).")
     parser.add_argument("--html-out", help="Write the rendered HTML to this path and exit; no config is read and nothing is sent.")
     parser.add_argument("--no-cover", action="store_true", help="daily-brief layout without the daily cover picture.")
@@ -314,6 +354,13 @@ def main() -> int:
     parser.add_argument("--to", help="Override MAIL_TO in config.")
     parser.add_argument("--dry-run", action="store_true", help="Validate config and print summary without sending.")
     args = parser.parse_args()
+
+    if args.html_file and args.markdown:
+        parser.error("--html-file cannot be combined with --markdown.")
+    if args.inline_image and not args.html_file:
+        parser.error("--inline-image requires --html-file.")
+    if args.html_file and args.html_out:
+        parser.error("--html-out cannot be combined with --html-file.")
 
     if args.html_out:
         if not (args.markdown and args.body_file):
@@ -348,11 +395,16 @@ def main() -> int:
     else:
         parser.error("Either --body or --body-file is required.")
 
-    # The cover is fetched only for a real send; a dry run stays offline.
-    cover = fetch_cover(args.theme, args.markdown and not args.no_cover and not args.dry_run, args.cover_file)
-    cover_info = {"src": f"cid:{COVER_CID}", "title": cover.title, "credit": cover.credit} if cover else None
-    html_body = render_markdown_html(body, args.theme, cover_info, args.palette) if args.markdown else None
-    inline_images = [(COVER_CID, cover.data, cover.subtype)] if cover and html_body and f"cid:{COVER_CID}" in html_body else []
+    if args.html_file:
+        # Ready-made HTML: no Markdown conversion and no built-in layout.
+        html_body = Path(args.html_file).read_text(encoding="utf-8")
+        inline_images = load_inline_images(html_body, args.inline_image)
+    else:
+        # The cover is fetched only for a real send; a dry run stays offline.
+        cover = fetch_cover(args.theme, args.markdown and not args.no_cover and not args.dry_run, args.cover_file)
+        cover_info = {"src": f"cid:{COVER_CID}", "title": cover.title, "credit": cover.credit} if cover else None
+        html_body = render_markdown_html(body, args.theme, cover_info, args.palette) if args.markdown else None
+        inline_images = [(COVER_CID, cover.data, cover.subtype)] if cover and html_body and f"cid:{COVER_CID}" in html_body else []
     msg = build_message(
         cfg, args.subject, body, args.attach, html_body=html_body, mail_from_override=args.mail_from,
         mail_to_override=args.to, inline_images=inline_images,
@@ -365,8 +417,12 @@ def main() -> int:
         print("MAIL_TO is configured.")
         print(f"SUBJECT={msg['Subject']}")
         print(f"MARKDOWN_HTML={'yes' if args.markdown else 'no'}")
-        print(f"THEME={args.theme}")
-        print(f"PALETTE={args.palette}")
+        if args.html_file:
+            print(f"HTML_FILE={len(html_body.encode('utf-8'))} bytes")
+            print(f"INLINE_IMAGES={len(inline_images)} ({sum(len(data) for _, data, _ in inline_images)} bytes)")
+        else:
+            print(f"THEME={args.theme}")
+            print(f"PALETTE={args.palette}")
         print(f"ATTACHMENTS={len(args.attach)}")
         return 0
 

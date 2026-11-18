@@ -86,6 +86,22 @@ python send_mail.py --subject x --body-file "brief.md" --markdown --theme daily-
 - `--palette amber|teal|indigo`：配色，默认琥珀。
 - 封面：默认在发送时获取当天的必应每日壁纸（`daily_brief_cover.py`），作为内嵌图片随邮件发出；`--cover-file <图片>` 改用本地 .jpg/.png；`--no-cover` 不加封面。图片取不到时照常发送，只是没有封面；dry-run 不联网。
 
+### 发送现成的 HTML
+
+调用方自己已经渲染好 HTML 时，用 `--html-file` 直接发送，不做 Markdown 转换，也不套内置版式。`--body` / `--body-file` 仍然是纯文本版本（`text/plain`），给不显示 HTML 的客户端看。
+
+```powershell
+notify_email.ps1 --subject "标题" --body-file "brief.md" --html-file "email.html" --inline-image "cover=cover.jpg"
+```
+
+- `--inline-image <cid>=<路径>` 把图片作为内嵌图片（`multipart/related`）随 HTML 发出，HTML 里用 `cid:<cid>` 引用；可以重复使用。按第一个 `=` 拆分，所以路径里可以有 `=`。
+- 只附上 HTML 里确实引用了的图片（按完整的 cid 匹配，`cid:cover2` 不算引用 `cover`）；没被引用的会给 WARN 并跳过。
+- 被引用的图片在连接 SMTP 之前检查：文件不存在或不是 .jpg/.jpeg/.png/.gif/.webp 时报错退出（退出码 1），不会发出一封缺图的邮件。
+- `--html-file` 不能和 `--markdown`、`--html-out` 一起用；`--inline-image` 必须配合 `--html-file`。这些都是参数错误（退出码 2）。
+- dry-run 只报告 HTML 的大小、内嵌图片的数量和大小，不显示内容。
+
+daily-brief-skill 计划改用这种方式：版式在 skill 里渲染，这个工具只负责发送。
+
 ### Dry Run
 
 用于验证配置和参数，不发送真实邮件。
@@ -139,6 +155,8 @@ python <仓库目录>\send_mail.py --subject "标题" --body "正文"
 | `--body` | 邮件正文（与 `--body-file` 二选一） |
 | `--body-file` | 从文件读取正文（与 `--body` 二选一） |
 | `--markdown` | 将 `--body-file` 读取的 Markdown 渲染为 HTML 邮件 |
+| `--html-file` | 直接用这个 HTML 文件作为 HTML 正文；`--body`/`--body-file` 作为纯文本版本。不能和 `--markdown` 同用 |
+| `--inline-image` | `<cid>=<路径>`，HTML 里 `cid:<cid>` 引用的内嵌图片，可多次使用；需要 `--html-file` |
 | `--theme` | HTML 版式：`default`（默认）或 `daily-brief` |
 | `--html-out` | 只把渲染后的 HTML 写到指定路径后退出，不读取配置、不发送 |
 | `--palette` | daily-brief 配色：`amber`（默认）、`teal`、`indigo` |
