@@ -1,0 +1,11 @@
+# SMTP 配置：永远不进 git（模板 mail_config.env.example 除外）
+mail_config.env
+mail_config.env.*
+!mail_config.env.example
+
+# 本地依赖与产物
+python_deps/
+文本附件/
+*.log
+__pycache__/
+.pytest_cache/
