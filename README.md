@@ -65,26 +65,13 @@ notify_email.ps1 --subject "标题" --body-file "message.md" --markdown
 
 `--markdown` 只在配合 `--body-file` 时生效；不加 `--markdown` 时保持原来的纯文本行为。
 
-### Daily-Brief 晨报版式
-
-Daily-Brief 早间简报使用专属的杂志式版式（`daily_brief_theme.py`）：报头日期、天气卡片、编号要闻、「今日值得读」专题卡片和寄语收尾，单栏表格布局加内联样式，支持手机宽度和深色模式，不使用图片、网页字体或脚本。其他调用方不传 `--theme` 时仍是原来的通用版式。
+本地预览通用版式（不读取配置、不发送）：
 
 ```powershell
-notify_email.ps1 --subject "标题" --body-file "brief.md" --markdown --theme daily-brief
+python send_mail.py --subject x --body-file "message.md" --markdown --html-out "preview.html"
 ```
 
-本地预览（不读取配置、不发送）：
-
-```powershell
-python send_mail.py --subject x --body-file "brief.md" --markdown --theme daily-brief --html-out "preview.html"
-```
-
-版式渲染出错时自动退回通用版式，不阻断发送。回归测试：`python -m unittest discover -s test -p "test_*.py"`。
-
-外观参数（Daily-Brief 由 skill 设置面板控制，经 `send-if-ready.ps1` 传入）：
-
-- `--palette amber|teal|indigo`：配色，默认琥珀。
-- 封面：默认在发送时获取当天的必应每日壁纸（`daily_brief_cover.py`），作为内嵌图片随邮件发出；`--cover-file <图片>` 改用本地 .jpg/.png；`--no-cover` 不加封面。图片取不到时照常发送，只是没有封面；dry-run 不联网。
+回归测试：`python -m unittest discover -s test -p "test_*.py"`。
 
 ### 发送现成的 HTML
 
@@ -101,7 +88,7 @@ notify_email.ps1 --subject "标题" --body-file "brief.md" --html-file "email.ht
 - `--html-file` 不能和 `--markdown`、`--html-out` 一起用；`--inline-image` 必须配合 `--html-file`。这些都是参数错误（退出码 2）。
 - dry-run 只报告 HTML 的大小、内嵌图片的数量和大小，不显示内容。
 
-daily-brief-skill 计划改用这种方式：版式在 skill 里渲染，这个工具只负责发送。
+Daily-Brief 早间简报就是这样发送的：杂志式版式和封面在 daily-brief-skill 的 `email-theme/` 里渲染，这个工具只负责发送。原来内置的 `--theme daily-brief`、`--palette`、`--cover-file`、`--no-cover` 已删除。
 
 ### Dry Run
 
@@ -158,11 +145,7 @@ python <仓库目录>\send_mail.py --subject "标题" --body "正文"
 | `--markdown` | 将 `--body-file` 读取的 Markdown 渲染为 HTML 邮件 |
 | `--html-file` | 直接用这个 HTML 文件作为 HTML 正文；`--body`/`--body-file` 作为纯文本版本。不能和 `--markdown` 同用 |
 | `--inline-image` | `<cid>=<路径>`，HTML 里 `cid:<cid>` 引用的内嵌图片，可多次使用；需要 `--html-file` |
-| `--theme` | HTML 版式：`default`（默认）或 `daily-brief` |
-| `--html-out` | 只把渲染后的 HTML 写到指定路径后退出，不读取配置、不发送 |
-| `--palette` | daily-brief 配色：`amber`（默认）、`teal`、`indigo` |
-| `--cover-file` | daily-brief 封面改用本地图片（.jpg/.png） |
-| `--no-cover` | daily-brief 不加封面 |
+| `--html-out` | 只把 `--markdown` 渲染后的 HTML 写到指定路径后退出，不读取配置、不发送 |
 | `--attach` | 附件路径，可多次使用 |
 | `--mail-from` | 临时覆盖 `MAIL_FROM`；不传则使用配置默认值 |
 | `--to` | 临时覆盖 `MAIL_TO`；不传则使用配置默认值 |

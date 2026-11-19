@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-19（删除 Daily-Brief 内置版式）
+
+### Removed
+
+- Daily-Brief 杂志式版式和必应封面已移到 daily-brief-skill 的 `email-theme/`（skill 旧 PR 71）：skill 自己渲染 HTML 和封面，再用 `--html-file` / `--inline-image` 交给这个工具发送。11/19 的定时发送已经走这条路。
+- 删除 `daily_brief_theme.py`、`daily_brief_cover.py`、`test/test_daily_brief_theme.py`、`test/daily-brief-fixtures/`，以及参数 `--theme`、`--palette`、`--cover-file`、`--no-cover`。还传这些参数的调用会报参数错误（退出码 2），不会悄悄换成别的版式。
+- `--markdown` 只剩通用版式；dry-run 不再输出 `THEME=`、`PALETTE=`。
+- 测试：`test/test_send_mail.py` 新增通用版式预览和旧参数报错两项，共 11 项。
+
 ## 2026-11-18（独立仓库；发送现成的 HTML）
 
 ### Changed
@@ -22,7 +31,7 @@
 - `.gitignore` 改为 `mail_config.env*`（模板除外），覆盖 `mail_config.env~` 等备份名。
 - `setup_tests` 两个批处理改为调用上一级目录的 `send_mail.py`（原来在 `setup_tests` 里找，找不到）。
 
-内置的 `--theme daily-brief`、`--palette`、`--cover-file`、`--no-cover` 暂时保留，等 daily-brief-skill 改为自己渲染、并有一次真实发送确认后再删除。
+内置的 `--theme daily-brief`、`--palette`、`--cover-file`、`--no-cover` 暂时保留，等 daily-brief-skill 改为自己渲染、并有一次真实发送确认后再删除（已在 2026-11-19 删除）。
 
 ## 2026-11-18（本周时令、本周末活动、本周日本流行、本周搜索热点）
 

@@ -9,8 +9,7 @@ Usage:
   python send_mail.py --dry-run --subject "Test" --body "Hello"
   python send_mail.py --subject "Report" --body-file "./daily-brief.md"
   python send_mail.py --subject "Report" --body-file "./daily-brief.md" --markdown
-  python send_mail.py --subject "Brief" --body-file "./daily-brief.md" --markdown --theme daily-brief
-  python send_mail.py --subject "Brief" --body-file "./daily-brief.md" --markdown --theme daily-brief --html-out preview.html
+  python send_mail.py --subject "Report" --body-file "./daily-brief.md" --markdown --html-out preview.html
   python send_mail.py --subject "Brief" --body-file "./brief.md" --html-file "./email.html" --inline-image "cover=./cover.jpg"
 """
 
@@ -47,9 +46,6 @@ def as_bool(value: str | None, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "y", "on"}
 
 
-THEMES = ("default", "daily-brief")
-
-
 def markdown_to_html(markdown_text: str) -> str:
     local_deps = Path(__file__).resolve().parent / "python_deps"
     if local_deps.exists() and str(local_deps) not in sys.path:
@@ -67,44 +63,9 @@ def markdown_to_html(markdown_text: str) -> str:
     )
 
 
-COVER_CID = "daily-brief-cover"
-
-
-def _import_local(name: str):
-    script_dir = str(Path(__file__).resolve().parent)
-    if script_dir not in sys.path:
-        sys.path.insert(0, script_dir)
-    return __import__(name)
-
-
-PALETTES = ("amber", "teal", "indigo")
-
-
-def fetch_cover(theme: str, enabled: bool, cover_file: str | None = None):
-    """The cover picture for the daily-brief layout (a local file, or today's
-    Bing picture), or None (never raises)."""
-    if theme != "daily-brief" or not enabled:
-        return None
-    try:
-        module = _import_local("daily_brief_cover")
-        cover = module.load_local_cover(Path(cover_file)) if cover_file else module.fetch_bing_cover()
-    except Exception:
-        cover = None
-    if cover is None:
-        print("[WARN] cover image unavailable, sending without it.", file=sys.stderr)
-    return cover
-
-
-def render_markdown_html(
-    markdown_text: str, theme: str = "default", cover: Dict[str, str] | None = None, palette: str = "amber"
-) -> str:
-    if theme == "daily-brief":
-        try:
-            render_daily_brief = _import_local("daily_brief_theme").render_daily_brief
-            return render_daily_brief(markdown_text, markdown_to_html, cover=cover, palette=palette)
-        except Exception as exc:  # never block a send on layout problems
-            print(f"[WARN] daily-brief theme failed, using default layout: {exc}", file=sys.stderr)
-
+def render_markdown_html(markdown_text: str) -> str:
+    """The general HTML layout for --markdown. A caller with its own layout
+    renders the HTML itself and sends it with --html-file."""
     body_html = markdown_to_html(markdown_text)
     return f"""<!doctype html>
 <html>
@@ -350,11 +311,7 @@ def main() -> int:
     parser.add_argument("--html-file", help="Use this ready-made HTML file as the HTML part; --body/--body-file stays the plain-text part. Not with --markdown.")
     parser.add_argument("--inline-image", action="append", default=[], metavar="CID=PATH",
                         help="Embed a picture the HTML references as cid:<CID>. Needs --html-file. Can be used multiple times.")
-    parser.add_argument("--theme", choices=THEMES, default="default", help="HTML layout for --markdown (default: default).")
     parser.add_argument("--html-out", help="Write the rendered HTML to this path and exit; no config is read and nothing is sent.")
-    parser.add_argument("--no-cover", action="store_true", help="daily-brief layout without the daily cover picture.")
-    parser.add_argument("--cover-file", help="daily-brief cover from a local .jpg/.png instead of today's Bing picture.")
-    parser.add_argument("--palette", choices=PALETTES, default="amber", help="daily-brief colour palette (default: amber).")
     parser.add_argument("--attach", action="append", default=[], help="Attachment path. Can be used multiple times.")
     parser.add_argument("--mail-from", help="Override MAIL_FROM in config.")
     parser.add_argument("--to", help="Override MAIL_TO in config.")
@@ -375,14 +332,7 @@ def main() -> int:
             parser.error("--html-out requires --markdown and --body-file.")
         out_path = Path(args.html_out)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        cover = fetch_cover(args.theme, not args.no_cover, args.cover_file)
-        cover_info = None
-        if cover is not None:
-            # The preview references the picture as a file next to the HTML.
-            cover_file = out_path.with_name(f"{out_path.stem}-cover.{'jpg' if cover.subtype == 'jpeg' else cover.subtype}")
-            cover_file.write_bytes(cover.data)
-            cover_info = {"src": cover_file.name, "title": cover.title, "credit": cover.credit}
-        html_text = render_markdown_html(Path(args.body_file).read_text(encoding="utf-8"), args.theme, cover_info, args.palette)
+        html_text = render_markdown_html(Path(args.body_file).read_text(encoding="utf-8"))
         out_path.write_text(html_text, encoding="utf-8")
         print(f"HTML preview written: {out_path} ({len(html_text.encode('utf-8'))} bytes)")
         return 0
@@ -408,11 +358,8 @@ def main() -> int:
         html_body = Path(args.html_file).read_text(encoding="utf-8")
         inline_images = load_inline_images(html_body, args.inline_image)
     else:
-        # The cover is fetched only for a real send; a dry run stays offline.
-        cover = fetch_cover(args.theme, args.markdown and not args.no_cover and not args.dry_run, args.cover_file)
-        cover_info = {"src": f"cid:{COVER_CID}", "title": cover.title, "credit": cover.credit} if cover else None
-        html_body = render_markdown_html(body, args.theme, cover_info, args.palette) if args.markdown else None
-        inline_images = [(COVER_CID, cover.data, cover.subtype)] if cover and html_body and f"cid:{COVER_CID}" in html_body else []
+        html_body = render_markdown_html(body) if args.markdown else None
+        inline_images = []
     msg = build_message(
         cfg, args.subject, body, args.attach, html_body=html_body, mail_from_override=args.mail_from,
         mail_to_override=args.to, inline_images=inline_images,
@@ -428,9 +375,6 @@ def main() -> int:
         if args.html_file:
             print(f"HTML_FILE={len(html_body.encode('utf-8'))} bytes")
             print(f"INLINE_IMAGES={len(inline_images)} ({sum(len(data) for _, data, _ in inline_images)} bytes)")
-        else:
-            print(f"THEME={args.theme}")
-            print(f"PALETTE={args.palette}")
         print(f"ATTACHMENTS={len(args.attach)}")
         return 0
 

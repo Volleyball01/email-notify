@@ -133,6 +133,25 @@ class HtmlFileCliTest(unittest.TestCase):
         self.assertEqual(r.returncode, 2, "an empty --html-file must not fall back to a plain mail")
         self.assertIn("--html-file needs a path", r.stderr)
 
+    def test_markdown_uses_the_general_layout(self) -> None:
+        out = Path(self._tmp.name) / "preview.html"
+        r = run_cli("--subject", "s", "--body-file", str(self.body), "--markdown", "--html-out", str(out))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        page = out.read_text(encoding="utf-8")
+        self.assertIn('<div class="email-container">', page)
+        self.assertIn("<h1>标题</h1>", page)
+        r = run_cli("--config", str(self.cfg), "--subject", "s", "--body-file", str(self.body), "--markdown", "--dry-run")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("MARKDOWN_HTML=yes", r.stdout)
+
+    def test_daily_brief_layout_options_are_gone(self) -> None:
+        # The layout lives in daily-brief-skill now (email-theme/); a caller still passing
+        # the old options gets a usage error instead of a silently different email.
+        for old in (["--theme", "daily-brief"], ["--palette", "amber"], ["--no-cover"], ["--cover-file", str(self.jpg)]):
+            r = run_cli("--config", str(self.cfg), "--subject", "s", "--body-file", str(self.body), "--markdown", "--dry-run", *old)
+            self.assertEqual(r.returncode, 2, old)
+            self.assertIn("unrecognized arguments", r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
