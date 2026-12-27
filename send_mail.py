@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-send_mail.py - Lightweight SMTP email sender for HanaAgent / Codex / OpenCode.
+send_mail.py - Lightweight SMTP email sender for scripts, scheduled jobs and AI agents.
 
 Usage:
   python send_mail.py --subject "Test" --body "Hello"
