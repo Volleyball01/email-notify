@@ -28,7 +28,11 @@ python -m pip install markdown
 
 `notify_email.ps1` 只是把参数原样交给 `send_mail.py`。不用 PowerShell 的话，直接运行 `python send_mail.py`，参数完全一样。
 
-### 用 QQ 邮箱发
+### 哪些邮箱能用
+
+能用**授权码**（有的叫应用专用密码）登录 SMTP 的邮箱都可以。`SMTP_PASS` 填的就是它，不是邮箱的登录密码。下面用 QQ 邮箱和 Gmail 举例。
+
+**QQ 邮箱**：在邮箱设置里开启 SMTP 服务，生成授权码。
 
 ```env
 SMTP_HOST=smtp.qq.com
@@ -41,10 +45,22 @@ MAIL_FROM=<qq-mail-address>
 MAIL_TO=<recipient-1@example.com>,<recipient-2@example.com>
 ```
 
-`SMTP_PASS` 填 QQ 邮箱设置里生成的**授权码**，不是登录密码。多个收件人用英文逗号隔开。
+**Gmail**：先给 Google 账号开启两步验证，再生成[应用专用密码](https://support.google.com/accounts/answer/185833)。
 
-其他支持 SMTP 账号密码登录的邮箱，换成它自己的服务器和端口就行。Gmail 要用应用专用密码。不支持 OAuth 登录，所以 Outlook 个人邮箱用不了。
+```env
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_USE_TLS=false
+SMTP_USE_SSL=true
+SMTP_USER=<gmail-address>
+SMTP_PASS=<gmail-app-password>
+MAIL_FROM=<gmail-address>
+MAIL_TO=<recipient-1@example.com>,<recipient-2@example.com>
+```
 
+多个收件人用英文逗号隔开。其他邮箱换成它自己的服务器和端口就行。
+
+只能用 OAuth 登录的邮箱暂时不支持，比如 Outlook 个人邮箱。OAuth 要在网页上授权，还要定期更新令牌，这个工具没做这个功能。
 ## 怎么发
 
 ```powershell
@@ -123,8 +139,12 @@ python send_mail.py --dry-run --subject "Test" --body "Hello"
 python send_mail.py --subject "Test" --body "Hello"
 ```
 
-Markdown mode needs `python -m pip install markdown`. Password-based SMTP only, no OAuth.
+It works with any mailbox that allows SMTP login with an authorization code or app password, such as QQ Mail and Gmail. Mailboxes that require OAuth, such as personal Outlook accounts, are not supported yet.
+
+Markdown mode needs `python -m pip install markdown`.
 
 ## 许可
 
 [MIT](LICENSE)，拿去用吧。
+
+这是我自己在用的小工具，按自己的需要更新。有改进也欢迎提 PR，我有空会看。
