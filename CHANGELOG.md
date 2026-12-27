@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-28
+
+- `--dry-run` 和正式发送改用同一套配置检查。以前缺少 `SMTP_HOST`、`SMTP_USER`、`SMTP_PASS`，或模板没填，`--dry-run` 也会显示成功。
+- 不再允许未加密登录：`SMTP_USE_TLS` 和 `SMTP_USE_SSL` 都关掉时直接报错。
+- 这两项拼写错误时报错，不再当成 `false`；留空等于没写，用默认值。
+- `SMTP_PORT` 必须是 1 到 65535 的数字。
+- 写明最低 Python 版本是 3.10。
+
 ## 2026-12-27
 
 - 整理成通用版本：重写 README，加入 MIT 许可证。

@@ -3,7 +3,7 @@
 一条命令发一封邮件。给脚本、定时任务和 AI Agent 用：任务跑完了，让它自己写信告诉你。
 
 - 纯文本、Markdown、现成的 HTML 都能发，可以带附件和内嵌图片
-- 发之前能先 `--dry-run` 检查配置，不会真的寄出去
+- 发之前能先 `--dry-run` 检查配置有没有填对，不会真的寄出去
 - 只有一个 Python 文件；除了 Markdown 渲染，不需要装别的包
 - 邮箱和授权码只留在你电脑上的 `mail_config.env` 里
 
@@ -11,7 +11,7 @@
 
 ## 开始用
 
-需要 Python 3（在 Windows 和 Python 3.14 上测试过）。要发 Markdown 邮件，再装一个包：
+需要 Python 3.10 或更新的版本（在 Windows 上用 3.10、3.11、3.12 和 3.14 测试过）。要发 Markdown 邮件，再装一个包：
 
 ```powershell
 python -m pip install markdown
@@ -59,6 +59,13 @@ MAIL_TO=<recipient-1@example.com>,<recipient-2@example.com>
 ```
 
 多个收件人用英文逗号隔开。其他邮箱换成它自己的服务器和端口就行。
+
+连接必须加密，两种选一种：
+
+- SSL：`SMTP_USE_SSL=true`，端口一般是 465
+- STARTTLS：`SMTP_USE_TLS=true`、`SMTP_USE_SSL=false`，端口一般是 587。两项都不写时默认用它
+
+两个都关掉时会直接报错，不会明文发送授权码。这两项只认 `true` / `false`（`yes` / `no`、`on` / `off`、`1` / `0` 也行），拼错会报错；同一行后面不要写注释。
 
 只能用 OAuth 登录的邮箱暂时不支持，比如 Outlook 个人邮箱。OAuth 要在网页上授权，还要定期更新令牌，这个工具没做这个功能。
 ## 怎么发
@@ -111,9 +118,11 @@ python send_mail.py --subject x --body-file "message.md" --markdown --html-out "
 | `--attach` | 附件，可多次使用 |
 | `--mail-from` / `--to` | 临时换发件人 / 收件人 |
 | `--config` | 换一份配置文件，默认是 `mail_config.env` |
-| `--dry-run` | 只检查配置和参数，不发送 |
+| `--dry-run` | 只检查配置和参数，不连接服务器，也不发送 |
 
 退出码：`0` 成功，`1` 配置、文件或发送出错，`2` 参数写错。
+
+`--dry-run` 和正式发送用同一套检查：必填项、端口、加密设置，以及模板里的 `<...>` 有没有换掉。它不登录也不联网，所以查不出授权码错误、服务器地址写错，或端口和加密方式不匹配。这些要真的寄一封给自己才知道。
 
 ## 小心这些
 
@@ -124,15 +133,18 @@ python send_mail.py --subject x --body-file "message.md" --markdown --html-out "
 
 ## 测试
 
+完整测试包含 Markdown 渲染，要先装 `markdown`。测试只用虚构配置，不会连接邮件服务器。
+
 ```powershell
+python -m pip install markdown
 python -m unittest discover -s test -p "test_*.py"
 ```
 
 ## English
 
-A tiny command-line SMTP sender for scripts, scheduled jobs and AI agents. It sends plain text, Markdown (rendered to HTML with a plain-text fallback) or ready-made HTML, with attachments and inline images. `--dry-run` checks the configuration without sending.
+A tiny command-line SMTP sender for scripts, scheduled jobs and AI agents. It sends plain text, Markdown (rendered to HTML with a plain-text fallback) or ready-made HTML, with attachments and inline images. `--dry-run` checks the configuration without connecting or sending, so it cannot detect a wrong password or an unreachable server.
 
-Copy `mail_config.env.example` to `mail_config.env`, fill in your SMTP settings, then run:
+Requires Python 3.10 or newer. Copy `mail_config.env.example` to `mail_config.env`, fill in your SMTP settings, then run:
 
 ```powershell
 python send_mail.py --dry-run --subject "Test" --body "Hello"
@@ -141,7 +153,9 @@ python send_mail.py --subject "Test" --body "Hello"
 
 It works with any mailbox that allows SMTP login with an authorization code or app password, such as QQ Mail and Gmail. Mailboxes that require OAuth, such as personal Outlook accounts, are not supported yet.
 
-Markdown mode needs `python -m pip install markdown`.
+The connection must be encrypted: set `SMTP_USE_SSL=true` (usually port 465) or `SMTP_USE_TLS=true` (STARTTLS, usually port 587). With both off, the tool refuses to log in.
+
+Markdown mode and the full test suite need `python -m pip install markdown`.
 
 ## 许可
 

@@ -40,10 +40,50 @@ def load_env(path: Path) -> Dict[str, str]:
     return env
 
 
-def as_bool(value: str | None, default: bool = False) -> bool:
-    if value is None:
+def config_bool(cfg: Dict[str, str], key: str, default: bool) -> bool:
+    """A missing or blank value means the default; a misspelled one is an error."""
+    value = cfg.get(key, "").strip().lower()
+    if not value:
         return default
-    return value.strip().lower() in {"1", "true", "yes", "y", "on"}
+    if value in {"1", "true", "yes", "y", "on"}:
+        return True
+    if value in {"0", "false", "no", "n", "off"}:
+        return False
+    raise ValueError(f"{key} must be true or false in mail_config.env (no comment on the same line)")
+
+
+def reject_placeholder(name: str, value: str) -> None:
+    """Refuse values left over from the template, such as <qq-mail-auth-code>.
+    <me@my-domain> is a valid address and passes; <...@example.com> does not."""
+    for item in value.split(","):
+        match = re.fullmatch(r"<([^<>]*)>", item.strip())
+        if match and ("@" not in match[1] or match[1].lower().endswith("@example.com")):
+            raise ValueError(f"{name} still contains a template placeholder; "
+                             "replace it, including the angle brackets")
+
+
+def smtp_settings(cfg: Dict[str, str]) -> tuple:
+    """(host, port, user, password, use_ssl), checked. Used by --dry-run and by
+    send_message, so both accept the same configs. Never connects; error
+    messages name the setting but never show its value."""
+    for key in ("SMTP_HOST", "SMTP_USER", "SMTP_PASS"):
+        if not cfg.get(key):
+            raise ValueError(f"{key} is required in mail_config.env")
+        reject_placeholder(key, cfg[key])
+
+    try:
+        port = int(cfg.get("SMTP_PORT", "587"))
+    except ValueError:
+        port = 0
+    if not 1 <= port <= 65535:
+        raise ValueError("SMTP_PORT must be a number from 1 to 65535 in mail_config.env")
+
+    use_tls = config_bool(cfg, "SMTP_USE_TLS", True)
+    use_ssl = config_bool(cfg, "SMTP_USE_SSL", False)
+    if not (use_tls or use_ssl):
+        raise ValueError("SMTP_USE_TLS and SMTP_USE_SSL are both off: refusing an unencrypted login. "
+                         "Turn on SMTP_USE_SSL (usually port 465) or SMTP_USE_TLS (usually port 587)")
+    return cfg["SMTP_HOST"], port, cfg["SMTP_USER"], cfg["SMTP_PASS"], use_ssl
 
 
 def markdown_to_html(markdown_text: str) -> str:
@@ -243,6 +283,8 @@ def build_message(
         raise ValueError("MAIL_FROM or SMTP_USER is required in mail_config.env")
     if not mail_to:
         raise ValueError("MAIL_TO is required in mail_config.env")
+    reject_placeholder("MAIL_FROM", mail_from)
+    reject_placeholder("MAIL_TO", mail_to)
 
     msg = EmailMessage()
     msg["From"] = mail_from
@@ -271,19 +313,7 @@ def build_message(
 
 
 def send_message(cfg: Dict[str, str], msg: EmailMessage) -> None:
-    host = cfg.get("SMTP_HOST")
-    port = int(cfg.get("SMTP_PORT", "587"))
-    user = cfg.get("SMTP_USER")
-    password = cfg.get("SMTP_PASS")
-    use_tls = as_bool(cfg.get("SMTP_USE_TLS"), True)
-    use_ssl = as_bool(cfg.get("SMTP_USE_SSL"), False)
-
-    if not host:
-        raise ValueError("SMTP_HOST is required in mail_config.env")
-    if not user:
-        raise ValueError("SMTP_USER is required in mail_config.env")
-    if not password:
-        raise ValueError("SMTP_PASS is required in mail_config.env")
+    host, port, user, password, use_ssl = smtp_settings(cfg)
 
     if use_ssl:
         context = ssl.create_default_context()
@@ -293,10 +323,9 @@ def send_message(cfg: Dict[str, str], msg: EmailMessage) -> None:
     else:
         with smtplib.SMTP(host, port, timeout=30) as server:
             server.ehlo()
-            if use_tls:
-                context = ssl.create_default_context()
-                server.starttls(context=context)
-                server.ehlo()
+            context = ssl.create_default_context()
+            server.starttls(context=context)
+            server.ehlo()
             server.login(user, password)
             server.send_message(msg)
 
@@ -315,7 +344,7 @@ def main() -> int:
     parser.add_argument("--attach", action="append", default=[], help="Attachment path. Can be used multiple times.")
     parser.add_argument("--mail-from", help="Override MAIL_FROM in config.")
     parser.add_argument("--to", help="Override MAIL_TO in config.")
-    parser.add_argument("--dry-run", action="store_true", help="Validate config and print summary without sending.")
+    parser.add_argument("--dry-run", action="store_true", help="Validate config and print summary without connecting or sending.")
     args = parser.parse_args()
 
     if args.html_file is not None and not args.html_file.strip():
@@ -366,6 +395,7 @@ def main() -> int:
     )
 
     if args.dry_run:
+        smtp_settings(cfg)
         print("[DRY RUN] Config loaded successfully.")
         print("SMTP configuration is present.")
         print("MAIL_FROM is configured.")
@@ -376,6 +406,7 @@ def main() -> int:
             print(f"HTML_FILE={len(html_body.encode('utf-8'))} bytes")
             print(f"INLINE_IMAGES={len(inline_images)} ({sum(len(data) for _, data, _ in inline_images)} bytes)")
         print(f"ATTACHMENTS={len(args.attach)}")
+        print("SMTP login and network connection were not tested.")
         return 0
 
     send_message(cfg, msg)
